@@ -1,0 +1,223 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String           @id @default(cuid())
+  email       String           @unique
+  password    String
+  name        String?
+  birthday    DateTime?
+  gender      Gender?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  responses   Response[]
+  memberships ClanMembership[]
+  groupMemberships ClanGroupMembership[]
+
+  @@map("users")
+}
+
+model Topic {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Relations
+  surveys   Survey[]
+
+  @@map("topics")
+}
+
+model Survey {
+  id          String      @id @default(cuid())
+  uuid        String      @unique @default(cuid()) // Public UUID for sharing
+  title       String
+  description String?
+  isPublic    Boolean     @default(false)
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  
+  // Foreign Keys
+  topicId     String
+  clanId      String?     // Optional clan for clan-specific surveys
+  groupId     String?     // Optional group for group-specific surveys
+  
+  // Relations
+  topic       Topic       @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  clan        Clan?       @relation(fields: [clanId], references: [id], onDelete: Cascade)
+  group       ClanGroup?  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  questions   Question[]
+  responses   Response[]
+
+  @@map("surveys")
+}
+
+model Question {
+  id           String              @id @default(cuid())
+  title        String
+  description  String?
+  type         QuestionType
+  required     Boolean             @default(false)
+  order        Int
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  
+  // Foreign Keys
+  surveyId     String
+  parentId     String?             // For sub-questions
+  
+  // Relations
+  survey       Survey              @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  parent       Question?           @relation("QuestionSubQuestions", fields: [parentId], references: [id], onDelete: Cascade)
+  subQuestions Question[]          @relation("QuestionSubQuestions")
+  conditions   QuestionCondition[]
+  options      QuestionOption[]
+  responses    Response[]
+
+  @@map("questions")
+}
+
+model QuestionCondition {
+  id              String         @id @default(cuid())
+  createdAt       DateTime       @default(now())
+  questionId      String
+  triggerOptionId String
+  triggerOption   QuestionOption @relation(fields: [triggerOptionId], references: [id], onDelete: Cascade)
+  question        Question       @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, triggerOptionId])
+  @@map("question_conditions")
+}
+
+model QuestionOption {
+  id         String              @id @default(cuid())
+  text       String
+  order      Int
+  createdAt  DateTime            @default(now())
+  questionId String
+  conditions QuestionCondition[]
+  question   Question            @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  responses  Response[]
+
+  @@map("question_options")
+}
+
+model Response {
+  id         String          @id @default(cuid())
+  textValue  String?
+  createdAt  DateTime        @default(now())
+  
+  // Foreign Keys
+  userId     String
+  surveyId   String
+  questionId String
+  optionId   String?
+  
+  // Relations
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  survey     Survey          @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  question   Question        @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  option     QuestionOption? @relation(fields: [optionId], references: [id])
+
+  @@unique([userId, questionId])
+  @@map("responses")
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  SINGLE_CHOICE
+  TEXT
+  TEXTAREA
+  NUMBER
+  EMAIL
+  DATE
+}
+
+model Clan {
+  id          String           @id @default(cuid())
+  uuid        String           @unique @default(cuid()) // UUID for joining
+  name        String
+  description String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  
+  // Relations
+  surveys     Survey[]
+  members     ClanMembership[]
+  groups      ClanGroup[]
+
+  @@map("clans")
+}
+
+model ClanMembership {
+  id        String      @id @default(cuid())
+  joinedAt  DateTime    @default(now())
+  role      ClanRole    @default(MEMBER)
+  
+  // Foreign Keys
+  userId    String
+  clanId    String
+  
+  // Relations
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clan      Clan        @relation(fields: [clanId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clanId])
+  @@map("clan_memberships")
+}
+
+enum ClanRole {
+  MEMBER
+  MODERATOR
+  ADMIN
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+model ClanGroup {
+  id          String                @id @default(cuid())
+  name        String
+  description String?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  
+  // Foreign Keys
+  clanId      String
+  
+  // Relations
+  clan        Clan                  @relation(fields: [clanId], references: [id], onDelete: Cascade)
+  members     ClanGroupMembership[]
+  surveys     Survey[]
+  
+  @@unique([clanId, name])
+  @@map("clan_groups")
+}
+
+model ClanGroupMembership {
+  id        String    @id @default(cuid())
+  joinedAt  DateTime  @default(now())
+  
+  // Foreign Keys
+  userId    String
+  groupId   String
+  
+  // Relations
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group     ClanGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, groupId])
+  @@map("clan_group_memberships")
+}
